@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Guess the Number</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    background: #6ea5d8;
+  }
+  #app {
+    position: relative;
+    width: 100%;
+    height: 100vh;
+    max-width: 480px;
+    margin: 0 auto;
+    overflow: hidden;
+  }
+  #bg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    transition: filter 0.5s ease;
+  }
+  #bg.blurred { filter: blur(10px) brightness(0.92); }
+
+  #scrim {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 40%;
+    background: linear-gradient(to bottom, rgba(0,0,0,0.28), rgba(0,0,0,0));
+    pointer-events: none;
+  }
+
+  .card {
+    position: absolute;
+    inset: 0;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    padding: 60px 28px 30px;
+    color: #fff;
+    text-align: center;
+  }
+  .card.active { display: flex; }
+
+  #home { justify-content: center; padding-top: 0; }
+  #home h1 {
+    font-size: 28px;
+    font-weight: 700;
+    margin-bottom: 10px;
+    text-shadow: 0 2px 10px rgba(0,0,0,0.25);
+  }
+  #home p.sub {
+    font-size: 14px;
+    color: rgba(255,255,255,0.9);
+    margin-bottom: 40px;
+  }
+
+  .pill-btn {
+    width: 220px;
+    max-width: 80vw;
+    padding: 13px 20px;
+    border: none;
+    border-radius: 999px;
+    font-size: 15px;
+    font-weight: 700;
+    font-family: inherit;
+    cursor: pointer;
+    margin-bottom: 12px;
+    transition: transform 0.08s ease, box-shadow 0.2s ease;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.18);
+  }
+  .pill-btn:active { transform: scale(0.96); }
+  .pill-btn.accent { background: #ff5757; color: #fff; }
+  .pill-btn.light  { background: #ffffff; color: #5a3cc8; }
+  .pill-btn.small  { width: auto; padding: 7px 16px; font-size: 12px; margin-bottom: 0; box-shadow: 0 2px 8px rgba(0,0,0,0.15); }
+  .pill-btn:disabled { background: #cfcfcf !important; color: #8a8a8a !important; cursor: not-allowed; box-shadow: none; }
+
+  #levels h2 { font-size: 24px; font-weight: 700; margin-bottom: 20px; text-shadow: 0 2px 10px rgba(0,0,0,0.25); }
+  #levelGrid { display: flex; flex-direction: column; gap: 10px; width: 240px; max-width: 80vw; margin-bottom: 24px; }
+  #levelGrid .pill-btn { width: 100%; margin-bottom: 0; }
+
+  #game { justify-content: flex-start; }
+  #topBar { width: 100%; display: flex; justify-content: flex-start; margin-bottom: 14px; }
+  #levelLabel { font-size: 16px; font-weight: 700; text-shadow: 0 2px 8px rgba(0,0,0,0.3); }
+  #attemptsLabel { font-size: 13px; color: rgba(255,255,255,0.9); margin-bottom: 8px; }
+  #emoji { font-size: 46px; margin: 18px 0 12px; line-height: 1; }
+  #message { font-size: 17px; font-weight: 700; line-height: 1.4; text-shadow: 0 2px 8px rgba(0,0,0,0.3); min-height: 48px; }
+
+  #guessForm { margin-top: 18px; display: flex; flex-direction: column; align-items: center; }
+  #guessInput {
+    width: 160px;
+    max-width: 60vw;
+    padding: 10px;
+    font-size: 20px;
+    font-weight: 700;
+    text-align: center;
+    border: 2px solid #fff;
+    border-radius: 10px;
+    background: rgba(255,255,255,0.15);
+    color: #fff;
+    outline: none;
+    margin-bottom: 14px;
+  }
+  #guessInput::placeholder { color: rgba(255,255,255,0.6); }
+  #guessInput:disabled { opacity: 0.5; }
+
+  #continueBtn { margin-top: 10px; display: none; }
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="bg"></canvas>
+  <div id="scrim"></div>
+
+  <div id="cards">
+    <!-- HOME -->
+    <div class="card active" id="home">
+      <h1>🎯 Guess the Number</h1>
+      <p class="sub">Climb the levels. Fewer tries, bigger range.</p>
+      <button class="pill-btn accent" id="startBtn">START ▶</button>
+      <button class="pill-btn light" id="selectLevelBtn">SELECT LEVEL 📋</button>
+    </div>
+
+    <!-- LEVEL SELECT -->
+    <div class="card" id="levels">
+      <h2>Select a Level</h2>
+      <div id="levelGrid"></div>
+      <button class="pill-btn light" id="backBtn">← Back</button>
+    </div>
+
+    <!-- GAME -->
+    <div class="card" id="game">
+      <div id="topBar">
+        <button class="pill-btn light small" id="homeBtn">🏠 Home</button>
+      </div>
+      <div id="levelLabel">Level 1 • Range 1-200</div>
+      <div id="attemptsLabel">Attempts left: 10</div>
+      <div id="emoji">🤔</div>
+      <div id="message">Take a guess!</div>
+      <form id="guessForm">
+        <input id="guessInput" type="number" inputmode="numeric" placeholder="?" autocomplete="off">
+        <button type="submit" class="pill-btn accent" id="guessBtn">GUESS 🚀</button>
+      </form>
+      <button class="pill-btn light" id="continueBtn"></button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ---------------- Level configuration ----------------
+const LEVEL_RANGES   = [200, 400, 1000, 2000, 5000];
+const LEVEL_ATTEMPTS = [10, 8, 6, 5, 4];
+
+let currentLevel = 0;
+let maxUnlockedLevel = 0;
+let target = 0;
+let attemptsLeft = 0;
+
+// ---------------- Element refs ----------------
+const cards = { home: document.getElementById('home'), levels: document.getElementById('levels'), game: document.getElementById('game') };
+const bgCanvas = document.getElementById('bg');
+const ctx = bgCanvas.getContext('2d');
+const levelLabel = document.getElementById('levelLabel');
+const attemptsLabel = document.getElementById('attemptsLabel');
+const emojiEl = document.getElementById('emoji');
+const messageEl = document.getElementById('message');
+const guessForm = document.getElementById('guessForm');
+const guessInput = document.getElementById('guessInput');
+const guessBtn = document.getElementById('guessBtn');
+const continueBtn = document.getElementById('continueBtn');
+const levelGrid = document.getElementById('levelGrid');
+
+function showCard(name) {
+  Object.values(cards).forEach(c => c.classList.remove('active'));
+  cards[name].classList.add('active');
+}
+
+// ---------------- Scenery (canvas drawing, no image assets) ----------------
+function resizeCanvas() {
+  const app = document.getElementById('app');
+  bgCanvas.width = app.clientWidth;
+  bgCanvas.height = app.clientHeight;
+  drawScenery();
+}
+
+function drawScenery() {
+  const w = bgCanvas.width, h = bgCanvas.height;
+  ctx.clearRect(0, 0, w, h);
+
+  // Sky
+  const sky = ctx.createLinearGradient(0, 0, 0, h * 0.55);
+  sky.addColorStop(0, '#5aaae6');
+  sky.addColorStop(1, '#bee1f5');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h * 0.6);
+
+  // Sun glow
+  const sunR = w / 5, sunX = w * 0.68 + sunR/2, sunY = h * 0.12 + sunR/2;
+  for (let i = 5; i >= 0; i--) {
+    const alpha = (45 - i * 7) / 255;
+    ctx.fillStyle = `rgba(255,240,130,${Math.max(alpha, 0.04)})`;
+    const pad = i * 9;
+    ctx.beginPath();
+    ctx.arc(sunX, sunY, sunR/2 + pad, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#ffdd59';
+  ctx.beginPath();
+  ctx.arc(sunX, sunY, sunR/2, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Clouds
+  ctx.fillStyle = 'rgba(255,255,255,0.82)';
+  drawCloud(w * 0.15, h * 0.14, w * 0.22);
+  drawCloud(w * 0.55, h * 0.24, w * 0.16);
+
+  // Mountains
+  ctx.fillStyle = '#78968c';
+  poly([[0, h*0.55],[w*0.22,h*0.34],[w*0.45,h*0.55]]);
+  ctx.fillStyle = '#5f826e';
+  poly([[w*0.3,h*0.56],[w*0.6,h*0.3],[w*0.9,h*0.56]]);
+  ctx.fillStyle = '#466955';
+  poly([[w*0.55,h*0.58],[w*0.8,h*0.36],[w,h*0.58]]);
+
+  // Snow cap
+  ctx.fillStyle = 'rgba(255,255,255,0.9)';
+  poly([[w*0.6,h*0.3],[w*0.535,h*0.36],[w*0.665,h*0.36]]);
+
+  // Grass hills (back + front, wavy)
+  const grassBack = ctx.createLinearGradient(0, h*0.55, 0, h);
+  grassBack.addColorStop(0, '#8cc35f');
+  grassBack.addColorStop(1, '#5a963c');
+  ctx.fillStyle = grassBack;
+  ctx.beginPath();
+  ctx.moveTo(0, h*0.62);
+  for (let x = 0; x <= w; x += w/12) {
+    const t = x / w;
+    ctx.lineTo(x, h*0.6 + Math.sin(t * Math.PI * 2.2) * h * 0.02);
+  }
+  ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
+
+  const grassFront = ctx.createLinearGradient(0, h*0.72, 0, h);
+  grassFront.addColorStop(0, '#78b446');
+  grassFront.addColorStop(1, '#46822d');
+  ctx.fillStyle = grassFront;
+  ctx.beginPath();
+  ctx.moveTo(0, h*0.78);
+  for (let x = 0; x <= w; x += w/10) {
+    const t = x / w;
+    ctx.lineTo(x, h*0.75 + Math.sin(t * Math.PI * 1.6 + 1.5) * h * 0.025);
+  }
+  ctx.lineTo(w, h); ctx.lineTo(0, h); ctx.closePath(); ctx.fill();
+
+  // Trees
+  drawTree(w*0.12, h*0.74, 34);
+  drawTree(w*0.28, h*0.8, 42);
+  drawTree(w*0.72, h*0.77, 30);
+  drawTree(w*0.88, h*0.83, 46);
+  drawTree(w*0.5, h*0.9, 50);
+}
+
+function poly(points) {
+  ctx.beginPath();
+  ctx.moveTo(points[0][0], points[0][1]);
+  for (let i = 1; i < points.length; i++) ctx.lineTo(points[i][0], points[i][1]);
+  ctx.closePath();
+  ctx.fill();
+}
+
+function drawCloud(cx, cy, size) {
+  ctx.beginPath();
+  ctx.ellipse(cx + size*0.25, cy + size*0.15, size*0.5, size*0.3, 0, 0, Math.PI*2);
+  ctx.ellipse(cx + size*0.55, cy, size*0.3, size*0.25, 0, 0, Math.PI*2);
+  ctx.ellipse(cx + size*0.75, cy + size*0.15, size*0.28, size*0.25, 0, 0, Math.PI*2);
+  ctx.fill();
+}
+
+function drawTree(baseX, baseY, height) {
+  const trunkW = Math.max(4, height/8), trunkH = height*0.35;
+  ctx.fillStyle = '#5c402a';
+  ctx.fillRect(baseX - trunkW/2, baseY - trunkH, trunkW, trunkH);
+
+  const canopyW = height, canopyTop = baseY - trunkH - height;
+  ctx.fillStyle = '#286437';
+  poly([[baseX, canopyTop],[baseX-canopyW/2, baseY-trunkH-height*0.35],[baseX+canopyW/2, baseY-trunkH-height*0.35]]);
+  ctx.fillStyle = '#377d44';
+  poly([[baseX, canopyTop+height*0.28],[baseX-canopyW*0.62, baseY-trunkH-height*0.05],[baseX+canopyW*0.62, baseY-trunkH-height*0.05]]);
+  ctx.fillStyle = '#44914e';
+  poly([[baseX, canopyTop+height*0.55],[baseX-canopyW*0.75, baseY-trunkH],[baseX+canopyW*0.75, baseY-trunkH]]);
+}
+
+window.addEventListener('resize', resizeCanvas);
+
+// ---------------- Sound effects (Web Audio API, no audio files) ----------------
+let audioCtx = null;
+function ensureAudio() { if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+
+function playSequence(freqs, durationsMs, volume) {
+  ensureAudio();
+  let t = audioCtx.currentTime;
+  freqs.forEach((freq, i) => {
+    const dur = durationsMs[i] / 1000;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.value = freq;
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(volume, t + 0.01);
+    gain.gain.linearRampToValueAtTime(0, t + dur);
+    osc.connect(gain).connect(audioCtx.destination);
+    osc.start(t);
+    osc.stop(t + dur);
+    t += dur;
+  });
+}
+
+const Sound = {
+  click:      () => playSequence([700], [50], 0.15),
+  hot:        () => playSequence([950], [80], 0.18),
+  warm:       () => playSequence([700], [80], 0.15),
+  cold:       () => playSequence([280], [110], 0.15),
+  wrongInput: () => playSequence([200], [120], 0.2),
+  gameOver:   () => playSequence([392, 311, 220], [150, 150, 300], 0.22),
+  levelUp:    () => playSequence([523.25, 659.25, 783.99], [110, 110, 220], 0.22),
+  victory:    () => playSequence([523.25, 659.25, 783.99, 1046.50], [100, 100, 100, 320], 0.24),
+};
+
+// ---------------- Game logic ----------------
+function refreshLevelButtons() {
+  levelGrid.innerHTML = '';
+  LEVEL_RANGES.forEach((range, i) => {
+    const btn = document.createElement('button');
+    btn.className = 'pill-btn light';
+    const unlocked = i <= maxUnlockedLevel;
+    if (unlocked) {
+      btn.textContent = `Level ${i+1}  •  1-${range}`;
+      btn.addEventListener('click', () => { Sound.click(); startLevel(i); });
+    } else {
+      btn.textContent = `🔒 Level ${i+1} Locked`;
+      btn.disabled = true;
+    }
+    levelGrid.appendChild(btn);
+  });
+}
+
+function startLevel(levelIndex) {
+  currentLevel = levelIndex;
+  const range = LEVEL_RANGES[currentLevel];
+  target = Math.floor(Math.random() * range) + 1;
+  attemptsLeft = LEVEL_ATTEMPTS[currentLevel];
+
+  levelLabel.textContent = `Level ${currentLevel + 1} • Range 1-${range}`;
+  attemptsLabel.textContent = `Attempts left: ${attemptsLeft}`;
+  emojiEl.textContent = '🤔';
+  messageEl.textContent = 'Take a guess!';
+  guessInput.value = '';
+  guessInput.disabled = false;
+  guessBtn.style.display = 'inline-block';
+  continueBtn.style.display = 'none';
+
+  bgCanvas.classList.add('blurred');
+  showCard('game');
+  setTimeout(() => guessInput.focus(), 50);
+}
+
+function goHome() {
+  bgCanvas.classList.remove('blurred');
+  showCard('home');
+}
+
+function setContinueButton(text, handler) {
+  continueBtn.textContent = text;
+  continueBtn.onclick = () => { Sound.click(); handler(); };
+  continueBtn.style.display = 'inline-block';
+}
+
+guessForm.addEventListener('submit', (e) => {
+  e.preventDefault();
+  const raw = guessInput.value.trim();
+  const guess = parseInt(raw, 10);
+
+  if (raw === '' || isNaN(guess)) {
+    Sound.wrongInput();
+    emojiEl.textContent = '⚠️';
+    messageEl.textContent = "That's not a number!";
+    guessInput.value = '';
+    return;
+  }
+
+  const diff = Math.abs(guess - target);
+
+  if (guess === target) {
+    emojiEl.textContent = '🎉';
+    guessInput.disabled = true;
+    guessBtn.style.display = 'none';
+
+    if (currentLevel + 1 < LEVEL_RANGES.length) {
+      maxUnlockedLevel = Math.max(maxUnlockedLevel, currentLevel + 1);
+      Sound.levelUp();
+      messageEl.textContent = 'Level Complete! Next level unlocked';
+      setContinueButton('NEXT LEVEL ▶', () => startLevel(currentLevel + 1));
+    } else {
+      Sound.victory();
+      messageEl.textContent = 'You beat every level! 🏆';
+      setContinueButton('HOME 🏠', goHome);
+    }
+    return;
+  }
+
+  attemptsLeft--;
+  attemptsLabel.textContent = `Attempts left: ${attemptsLeft}`;
+
+  if (attemptsLeft <= 0) {
+    Sound.gameOver();
+    emojiEl.textContent = '💀';
+    messageEl.textContent = `Out of attempts! It was ${target}`;
+    guessInput.disabled = true;
+    guessBtn.style.display = 'none';
+    setContinueButton('RETRY 🔁', () => startLevel(currentLevel));
+    return;
+  }
+
+  const higher = guess < target;
+  const direction = higher ? '⬆️ a bit higher' : '⬇️ a bit lower';
+  const range = LEVEL_RANGES[currentLevel];
+
+  if (diff <= Math.max(2, range / 100)) {
+    Sound.hot();
+    emojiEl.textContent = '🔥';
+    messageEl.textContent = `SO close! Try ${direction}`;
+  } else if (diff <= Math.max(8, range / 20)) {
+    Sound.warm();
+    emojiEl.textContent = '😊';
+    messageEl.textContent = `Getting warm! Try ${direction}`;
+  } else if (diff <= Math.max(20, range / 6)) {
+    Sound.cold();
+    emojiEl.textContent = '😐';
+    messageEl.textContent = `A little off. Try ${direction}`;
+  } else {
+    Sound.cold();
+    emojiEl.textContent = '❄️';
+    messageEl.textContent = `Way off! Try ${direction}`;
+  }
+  guessInput.value = '';
+  guessInput.focus();
+});
+
+document.getElementById('startBtn').addEventListener('click', () => { Sound.click(); startLevel(0); });
+document.getElementById('selectLevelBtn').addEventListener('click', () => { Sound.click(); refreshLevelButtons(); showCard('levels'); });
+document.getElementById('backBtn').addEventListener('click', () => { Sound.click(); bgCanvas.classList.remove('blurred'); showCard('home'); });
+document.getElementById('homeBtn').addEventListener('click', () => { Sound.click(); goHome(); });
+
+resizeCanvas();
+</script>
+</body>
+</html>
